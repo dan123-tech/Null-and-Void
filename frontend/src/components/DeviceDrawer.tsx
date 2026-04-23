@@ -27,6 +27,9 @@ export function DeviceDrawer({
   const [vulns, setVulns] = useState<Vulnerability[]>([])
   const [ports, setPorts] = useState<{ port: number; proto: string; service?: string | null; scanned_at: string }[]>([])
   const [busy, setBusy] = useState<'scanV' | 'scanP' | 'iso' | null>(null)
+  const [portQuery, setPortQuery] = useState('')
+  const [portProto, setPortProto] = useState<'all' | 'tcp' | 'udp'>('all')
+  const [riskyOnly, setRiskyOnly] = useState(false)
 
   useEffect(() => {
     if (!device || !open) return
@@ -36,6 +39,18 @@ export function DeviceDrawer({
 
   const health = useMemo(() => healthFromVulns(vulns), [vulns])
   const healthColor = health > 70 ? 'var(--cyan)' : health > 35 ? 'var(--amber)' : 'var(--red)'
+  const riskyPorts = useMemo(() => new Set([21, 22, 23, 80, 139, 445, 3389, 5900, 8080, 2323]), [])
+
+  const filteredPorts = useMemo(() => {
+    const q = portQuery.trim().toLowerCase()
+    return ports.filter((p) => {
+      if (portProto !== 'all' && p.proto.toLowerCase() !== portProto) return false
+      if (riskyOnly && !riskyPorts.has(p.port)) return false
+      if (!q) return true
+      const svc = (p.service || '').toLowerCase()
+      return String(p.port).includes(q) || svc.includes(q)
+    })
+  }, [ports, portQuery, portProto, riskyOnly, riskyPorts])
 
   if (!device) return null
 
@@ -102,15 +117,43 @@ export function DeviceDrawer({
               </button>
             </div>
             <div style={{ padding: '10px 14px' }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                <input
+                  className="input"
+                  style={{ flex: '1 1 180px', height: 36, padding: '8px 10px' }}
+                  placeholder="Filter by port or service…"
+                  value={portQuery}
+                  onChange={(e) => setPortQuery(e.target.value)}
+                />
+                <select
+                  className="input"
+                  style={{ flex: '0 0 110px', height: 36, padding: '8px 10px' }}
+                  value={portProto}
+                  onChange={(e) => setPortProto(e.target.value as any)}
+                >
+                  <option value="all">ALL</option>
+                  <option value="tcp">TCP</option>
+                  <option value="udp">UDP</option>
+                </select>
+                <button
+                  className="iconBtn"
+                  style={{ width: 120, height: 36, borderRadius: 12 }}
+                  onClick={() => setRiskyOnly((v) => !v)}
+                >
+                  {riskyOnly ? 'Risky: ON' : 'Risky: OFF'}
+                </button>
+              </div>
+
               {ports.length === 0 ? (
                 <div className="muted">No port scan results yet.</div>
               ) : (
                 <div className="portsGrid">
-                  {ports.map((p) => (
+                  {filteredPorts.map((p) => (
                     <div key={`${p.proto}-${p.port}`} className="pill mono">
                       {p.port}/{p.proto}{p.service ? ` · ${p.service}` : ''}
                     </div>
                   ))}
+                  {filteredPorts.length === 0 ? <div className="muted">No ports match your filters.</div> : null}
                 </div>
               )}
             </div>
